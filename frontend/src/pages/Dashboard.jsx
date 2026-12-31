@@ -10,7 +10,7 @@ function Dashboard() {
 
     try {
       if (token) {
-        await fetch("http://127.0.0.1:5000/api/auth/logout", {
+        await fetch("/api/auth/logout", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,

@@ -1,7 +1,7 @@
 
 import React, { useMemo, useState } from "react";
 
-const API = "http://127.0.0.1:5000";
+const API = "";
 
 function BusinessPreview({
   website,

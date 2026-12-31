@@ -1,4 +1,5 @@
-from flask import Flask, request, jsonify
+
+from flask import Flask, request, jsonify, send_file, send_from_directory
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -8,22 +9,19 @@ import json
 import uuid
 import secrets
 
-app = Flask(__name__)
+from zip_export import export_real_estate_zip
 
-CORS(
-    app,
-    origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
-    supports_credentials=True
-)
 
-# ---------------- CONFIGURATION ----------------
+# ---------------- PATH CONFIGURATION ----------------
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_DIR = os.path.dirname(BASE_DIR)
+
 DATA_DIR = os.path.join(BASE_DIR, "data")
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
+
+# React production build folder
+FRONTEND_DIST = os.path.join(PROJECT_DIR, "frontend", "dist")
 
 WEBSITE_FILE = os.path.join(DATA_DIR, "websites.json")
 USER_FILE = os.path.join(DATA_DIR, "users.json")
@@ -38,12 +36,26 @@ BUSINESS_ENQUIRY_FILE = os.path.join(
     DATA_DIR, "business_enquiries.json"
 )
 
-os.makedirs(DATA_DIR, exist_ok=True)
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+# ---------------- FLASK APP ----------------
+
+app = Flask(__name__)
+
+CORS(
+    app,
+    origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    supports_credentials=True
+)
 
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
+
+os.makedirs(DATA_DIR, exist_ok=True)
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 
 # ---------------- JSON HELPERS ----------------
@@ -135,15 +147,6 @@ def require_login():
         )
 
     return user, None
-
-
-# ---------------- HOME ----------------
-
-@app.route("/")
-def home():
-    return jsonify({
-        "message": "AI-Powered Universal Website Generator Backend is Running!"
-    })
 
 
 # ---------------- REGISTER ----------------
@@ -471,6 +474,61 @@ def delete_website(website_id):
     }), 200
 
 
+# ---------------- DOWNLOAD WEBSITE ZIP ----------------
+
+@app.route("/api/websites/<website_id>/download", methods=["GET"])
+def download_website_zip(website_id):
+    user, error = require_login()
+
+    if error:
+        return error
+
+    websites = read_websites()
+
+    website = next(
+        (
+            item for item in websites
+            if item.get("id") == website_id
+            and item.get("user_id") == user["id"]
+        ),
+        None
+    )
+
+    if not website:
+        return jsonify({
+            "error": "Website not found."
+        }), 404
+
+    if website.get("category") != "Real Estate":
+        return jsonify({
+            "error": "ZIP export is currently available for Real Estate websites only."
+        }), 400
+
+    try:
+        zip_buffer = export_real_estate_zip(website)
+
+        company_name = (
+            website.get("details", {}).get("organizationName")
+            or "Real-Estate"
+        )
+
+        filename = secure_filename(company_name) or "Real-Estate"
+
+        return send_file(
+            zip_buffer,
+            mimetype="application/zip",
+            as_attachment=True,
+            download_name=f"{filename}-Website.zip"
+        )
+
+    except Exception:
+        app.logger.exception("Website ZIP export failed")
+
+        return jsonify({
+            "error": "Unable to generate website ZIP."
+        }), 500
+
+
 # ---------------- IMAGE UPLOAD ----------------
 
 @app.route("/api/upload", methods=["POST"])
@@ -500,7 +558,6 @@ def upload_image():
             "error": "Only PNG, JPG, JPEG, WEBP and GIF files are allowed."
         }), 400
 
-    # Product image support added
     image_type = request.form.get("type", "image").lower()
 
     if image_type not in ["logo", "banner", "product"]:
@@ -774,8 +831,6 @@ def get_hospital_appointments(website_id):
 
 # ---------------- BUSINESS ENQUIRY FORM ----------------
 
-# CUSTOMER SUBMITS BUSINESS ENQUIRY
-
 @app.route("/api/business-enquiries/<website_id>", methods=["POST"])
 def submit_business_enquiry(website_id):
     data = request.get_json(silent=True) or {}
@@ -844,7 +899,7 @@ def submit_business_enquiry(website_id):
     }), 201
 
 
-# BUSINESS OWNER VIEWS ENQUIRIES
+# ---------------- BUSINESS OWNER VIEWS ENQUIRIES ----------------
 
 @app.route("/api/business-enquiries/<website_id>", methods=["GET"])
 def get_business_enquiries(website_id):
@@ -895,7 +950,7 @@ def get_business_enquiries(website_id):
     }), 200
 
 
-# BUSINESS OWNER UPDATES ENQUIRY STATUS
+# ---------------- BUSINESS OWNER UPDATES ENQUIRY STATUS ----------------
 
 @app.route(
     "/api/business-enquiries/<website_id>/<enquiry_id>",
@@ -966,7 +1021,42 @@ def file_too_large(error):
     }), 413
 
 
-# ---------------- RUN SERVER ----------------
+# ---------------- REACT FRONTEND SERVING ----------------
+
+@app.route("/", defaults={"path": ""})
+@app.route("/<path:path>")
+def serve_react_app(path):
+    # Do not send React HTML for unknown API endpoints
+    if path == "api" or path.startswith("api/"):
+        return jsonify({
+            "error": "API endpoint not found."
+        }), 404
+
+    # Check whether the requested frontend file exists
+    requested_file = os.path.join(FRONTEND_DIST, path)
+
+    if path and os.path.isfile(requested_file):
+        return send_from_directory(FRONTEND_DIST, path)
+
+    # React SPA fallback
+    index_file = os.path.join(FRONTEND_DIST, "index.html")
+
+    if os.path.isfile(index_file):
+        return send_from_directory(FRONTEND_DIST, "index.html")
+
+    return jsonify({
+        "error": "Frontend build not found. Please build the React frontend first.",
+        "expected_folder": FRONTEND_DIST
+    }), 503
+
+
+# ---------------- RUN SINGLE SERVER ----------------
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    port = int(os.environ.get("PORT", 5000))
+
+    app.run(
+        host="0.0.0.0",
+        port=port,
+        debug=False
+    )

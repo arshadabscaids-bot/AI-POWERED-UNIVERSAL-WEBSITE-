@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
-const API = "http://127.0.0.1:5000";
+const API = "";
 
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1200";
@@ -45,6 +45,7 @@ export default function RealEstatePreview({
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [activeImage, setActiveImage] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const properties = Array.isArray(details.properties)
     ? details.properties
@@ -89,6 +90,69 @@ export default function RealEstatePreview({
   const getPropertyImages = (property) => {
     const images = getImages(property);
     return images.length ? images : [FALLBACK_IMAGE];
+  };
+
+  // DOWNLOAD COMPLETE WEBSITE ZIP
+  const handleDownloadZip = async () => {
+    if (!websiteId) {
+      alert("Website ID not found. Please open your saved website.");
+      return;
+    }
+
+    try {
+      setDownloading(true);
+
+      const token = localStorage.getItem("webforge_token");
+
+      if (!token) {
+        alert("Please login again to download your website.");
+        return;
+      }
+
+      const response = await fetch(
+        `${API}/api/websites/${websiteId}/download`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        let errorMessage = "ZIP download failed.";
+
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.error || errorMessage;
+        } catch {
+          // Keep default error message.
+        }
+
+        throw new Error(errorMessage);
+      }
+
+      const blob = await response.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = `${companyName
+        .replace(/[^a-z0-9]/gi, "-")
+        .replace(/-+/g, "-")}-Website.zip`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(downloadUrl);
+
+    } catch (error) {
+      console.error("ZIP Download Error:", error);
+      alert(error.message || "Unable to download website ZIP.");
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const filteredProperties = useMemo(() => {
@@ -202,7 +266,6 @@ export default function RealEstatePreview({
           text-decoration: none;
         }
 
-        /* NAVBAR */
         .lux-estate .lux-nav {
           min-height: 82px;
           width: 100%;
@@ -287,7 +350,34 @@ export default function RealEstatePreview({
           color: #101216 !important;
         }
 
-        /* HERO */
+        /* DOWNLOAD BUTTON */
+        .lux-estate .lux-download-button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          padding: 12px 18px;
+          background: var(--gold);
+          color: #17130F !important;
+          border: 1px solid var(--gold);
+          border-radius: 5px;
+          font-size: 11px;
+          font-weight: 900;
+          letter-spacing: 1px;
+          cursor: pointer;
+          transition: .3s;
+        }
+
+        .lux-estate .lux-download-button:hover {
+          background: transparent;
+          color: var(--gold) !important;
+        }
+
+        .lux-estate .lux-download-button:disabled {
+          opacity: .6;
+          cursor: not-allowed;
+        }
+
         .lux-hero {
           min-height: 650px;
           display: flex;
@@ -353,7 +443,6 @@ export default function RealEstatePreview({
           color: var(--gold);
         }
 
-        /* SECTIONS */
         .lux-section {
           padding: 90px 8%;
         }
@@ -381,7 +470,6 @@ export default function RealEstatePreview({
           line-height: 1.8;
         }
 
-        /* SEARCH */
         .lux-search {
           display: flex;
           gap: 14px;
@@ -406,7 +494,6 @@ export default function RealEstatePreview({
           border-color: var(--gold);
         }
 
-        /* PROPERTY CARDS */
         .lux-grid {
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
@@ -506,7 +593,6 @@ export default function RealEstatePreview({
           color: #AAA;
         }
 
-        /* ABOUT */
         .lux-about {
           background: var(--panel);
           display: grid;
@@ -541,7 +627,6 @@ export default function RealEstatePreview({
           white-space: pre-wrap;
         }
 
-        /* CONTACT */
         .lux-contact {
           text-align: center;
           background:
@@ -575,7 +660,6 @@ export default function RealEstatePreview({
           font-size: 12px;
         }
 
-        /* PROPERTY MODAL */
         .lux-modal {
           position: fixed;
           inset: 0;
@@ -679,7 +763,6 @@ export default function RealEstatePreview({
           line-height: 1.8;
         }
 
-        /* FULLSCREEN */
         .lux-fullscreen {
           position: fixed;
           inset: 0;
@@ -707,7 +790,6 @@ export default function RealEstatePreview({
           cursor: pointer;
         }
 
-        /* RESPONSIVE */
         @media(max-width: 900px) {
           .lux-estate .lux-nav {
             flex-direction: column;
@@ -771,10 +853,7 @@ export default function RealEstatePreview({
       <nav className="lux-nav">
         <div className="lux-brand">
           {logoUrl && (
-            <img
-              src={logoUrl}
-              alt="Organization logo"
-            />
+            <img src={logoUrl} alt="Organization logo" />
           )}
 
           <div className="lux-logo">{companyName}</div>
@@ -785,6 +864,15 @@ export default function RealEstatePreview({
           <a href="#properties">PROPERTIES</a>
           <a href="#about">ABOUT</a>
           <a href="#contact">CONTACT</a>
+
+          <button
+            type="button"
+            className="lux-download-button"
+            onClick={handleDownloadZip}
+            disabled={downloading}
+          >
+            {downloading ? "GENERATING ZIP..." : "↓ DOWNLOAD WEBSITE ZIP"}
+          </button>
 
           <Link
             to={`/editor/${websiteId}`}

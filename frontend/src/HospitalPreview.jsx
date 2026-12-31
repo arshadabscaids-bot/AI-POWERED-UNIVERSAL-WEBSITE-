@@ -85,7 +85,7 @@ function HospitalPreview({ website, websiteId, details = {}, design = {} }) {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:5000/api/hospital-appointments/${websiteId}`,
+        `/api/hospital-appointments/${websiteId}`,
         {
           method: "POST",
           headers: {

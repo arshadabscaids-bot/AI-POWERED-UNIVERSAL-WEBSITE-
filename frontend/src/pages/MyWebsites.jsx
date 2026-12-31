@@ -8,7 +8,7 @@ function MyWebsites() {
   const [error, setError] = useState("");
 
   const navigate = useNavigate();
-  const token = localStorage.getItem("AI-Powered Universal Website_token");
+const token = localStorage.getItem("webforge_token");
 
   const fetchWebsites = async () => {
     if (!token) {
@@ -18,7 +18,7 @@ function MyWebsites() {
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:5000/api/websites",
+        "/api/websites",
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -53,7 +53,7 @@ function MyWebsites() {
 
     try {
       const response = await fetch(
-        `http://127.0.0.1:5000/api/websites/${websiteId}`,
+        `/api/websites/${websiteId}`,
         {
           method: "DELETE",
           headers: {

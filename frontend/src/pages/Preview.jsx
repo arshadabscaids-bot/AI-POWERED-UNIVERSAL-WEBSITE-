@@ -11,7 +11,7 @@ import ManufacturingPreview from "../ManufacturingPreview";
 import RestaurantPreview from "../RestaurantPreview";
 import PortfolioPreview from "../PortfolioPreview";
 
-const API = "http://127.0.0.1:5000";
+const API = "";
 
 function GeneralPreview({ website, websiteId, details }) {
   const category = website.category || "Business";

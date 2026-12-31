@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-const API = "http://127.0.0.1:5000";
+const API = "";
 
 const templates = [
   { id: "modern", name: "Modern", color: "#2563eb", description: "Professional and stylish" },

@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-const API = "http://127.0.0.1:5000";
+const API = "";
 
 function Login() {
   const navigate = useNavigate();

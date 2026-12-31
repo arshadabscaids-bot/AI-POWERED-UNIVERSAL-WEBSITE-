@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 function Settings() {
   const navigate = useNavigate();
-  const token = localStorage.getItem("AI-Powered Universal Website_token");
+  const token = localStorage.getItem("webforge_token");
 
   const [profile, setProfile] = useState({
     name: "",
@@ -28,14 +28,11 @@ function Settings() {
 
     const fetchProfile = async () => {
       try {
-        const response = await fetch(
-          "http://127.0.0.1:5000/api/auth/me",
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
+        const response = await fetch("/api/auth/me", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
 
         const data = await response.json();
 
@@ -44,8 +41,8 @@ function Settings() {
         }
 
         setProfile({
-          name: data.user.name,
-          email: data.user.email,
+          name: data.user.name || "",
+          email: data.user.email || "",
         });
       } catch (error) {
         setProfileMessage(error.message);
@@ -55,24 +52,21 @@ function Settings() {
     };
 
     fetchProfile();
-  }, []);
+  }, [token, navigate]);
 
   const handleProfileUpdate = async (e) => {
     e.preventDefault();
     setProfileMessage("");
 
     try {
-      const response = await fetch(
-        "http://127.0.0.1:5000/api/auth/profile",
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(profile),
-        }
-      );
+      const response = await fetch("/api/auth/profile", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(profile),
+      });
 
       const data = await response.json();
 
@@ -81,7 +75,7 @@ function Settings() {
       }
 
       localStorage.setItem(
-        "AI-Powered Universal Website_user",
+        "webforge_user",
         JSON.stringify(data.user)
       );
 
@@ -96,17 +90,14 @@ function Settings() {
     setPasswordMessage("");
 
     try {
-      const response = await fetch(
-        "http://127.0.0.1:5000/api/auth/password",
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(password),
-        }
-      );
+      const response = await fetch("/api/auth/password", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(password),
+      });
 
       const data = await response.json();
 
@@ -148,7 +139,6 @@ function Settings() {
         <p>Manage your profile and account security.</p>
 
         <div className="dashboard-grid">
-
           <div className="dashboard-card">
             <span>👤</span>
             <h3>Profile Settings</h3>
@@ -217,7 +207,6 @@ function Settings() {
               {passwordMessage && <p>{passwordMessage}</p>}
             </form>
           </div>
-
         </div>
       </div>
     </div>

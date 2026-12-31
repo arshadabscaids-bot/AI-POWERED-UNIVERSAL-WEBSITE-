@@ -12,6 +12,7 @@ import Preview from "./pages/Preview.jsx";
 import Editor from "./pages/Editor.jsx";
 import MyWebsites from "./pages/MyWebsites.jsx";
 import Settings from "./pages/Settings.jsx";
+import PublicWebsite from "./pages/PublicWebsite.jsx";
 
 function App() {
   return (
@@ -30,6 +31,7 @@ function App() {
         <Route path="/editor/:websiteId" element={<Editor />} />
         <Route path="/my-websites" element={<MyWebsites />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/public/:websiteId" element={<PublicWebsite />} />
       </Routes>
     </BrowserRouter>
   );

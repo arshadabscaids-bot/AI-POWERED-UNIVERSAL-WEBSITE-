@@ -265,6 +265,10 @@ function Preview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [deploying, setDeploying] = useState(false);
+  const [deployError, setDeployError] = useState("");
+  const [deployedUrl, setDeployedUrl] = useState("");
+
   useEffect(() => {
     let isMounted = true;
 
@@ -304,6 +308,10 @@ function Preview() {
 
         if (isMounted) {
           setWebsite(result.website || result);
+
+          if (result.netlify?.url) {
+            setDeployedUrl(result.netlify.url);
+          }
         }
       } catch (err) {
         if (isMounted) {
@@ -322,6 +330,60 @@ function Preview() {
       isMounted = false;
     };
   }, [websiteId, navigate]);
+
+  const handleDeploy = async () => {
+    const token = localStorage.getItem("webforge_token");
+
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setDeploying(true);
+      setDeployError("");
+
+      const response = await fetch(
+        `${API}/api/websites/${websiteId}/deploy`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`
+          }
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || "Website deployment failed."
+        );
+      }
+
+      const liveUrl = result.deployment?.url;
+
+      if (!liveUrl) {
+        throw new Error("Deployment URL was not returned.");
+      }
+
+      setDeployedUrl(liveUrl);
+      setWebsite((previous) => ({
+        ...previous,
+        netlify: {
+          ...previous?.netlify,
+          url: liveUrl
+        }
+      }));
+
+    } catch (err) {
+      setDeployError(
+        err.message || "Unable to deploy website."
+      );
+    } finally {
+      setDeploying(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -358,99 +420,232 @@ function Preview() {
   const details = website.details || {};
   const design = website.design || {};
 
-  if (website.category === "Real Estate") {
-    return (
-      <RealEstatePreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-      />
-    );
-  }
-
-  if (website.category === "Education") {
-    return (
-      <EducationPreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-        design={design}
-      />
-    );
-  }
-
-  if (website.category === "Healthcare") {
-    return (
-      <HospitalPreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-        design={design}
-      />
-    );
-  }
-
-  if (website.category === "Business") {
-    return (
-      <BusinessPreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-        design={design}
-      />
-    );
-  }
-
-  if (website.category === "Wholesale & Retail") {
-    return (
-      <WholesaleRetailPreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-        design={design}
-      />
-    );
-  }
-
-  if (website.category === "Manufacturing") {
-    return (
-      <ManufacturingPreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-        design={design}
-      />
-    );
-  }
-
-  if (website.category === "Restaurant") {
-    return (
-      <RestaurantPreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-        design={design}
-      />
-    );
-  }
-
-  if (website.category === "Portfolio") {
-    return (
-      <PortfolioPreview
-        website={website}
-        websiteId={websiteId}
-        details={details}
-        design={design}
-      />
-    );
-  }
-
   return (
-    <GeneralPreview
-      website={website}
-      websiteId={websiteId}
-      details={details}
-    />
+    <div>
+      <style>{`
+        .deploy-toolbar {
+          position: relative;
+          z-index: 9999;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 15px;
+          padding: 16px 5%;
+          background: #101010;
+          color: white;
+          border-bottom: 1px solid #b99451;
+          font-family: "Segoe UI", Arial, sans-serif;
+        }
+        .deploy-brand {
+          font-size: 18px;
+          font-weight: 800;
+          color: #e4c27e;
+          letter-spacing: 1px;
+        }
+        .deploy-actions {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .deploy-button {
+          border: 1px solid #d7b36c;
+          border-radius: 8px;
+          padding: 12px 24px;
+          background: linear-gradient(135deg, #e8c982, #b58b43);
+          color: #17120a;
+          font-size: 14px;
+          font-weight: 800;
+          cursor: pointer;
+          transition: .2s ease;
+        }
+        .deploy-button:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 5px 20px #d7b36c44;
+        }
+        .deploy-button:disabled {
+          opacity: .6;
+          cursor: not-allowed;
+          transform: none;
+        }
+        .deploy-live-link {
+          display: inline-block;
+          padding: 11px 17px;
+          border: 1px solid #68bd89;
+          border-radius: 8px;
+          color: #9be0b2;
+          text-decoration: none;
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .deploy-error {
+          padding: 12px 5%;
+          color: #ffb5b5;
+          background: #451919;
+          font: 13px "Segoe UI", Arial, sans-serif;
+        }
+        .deploy-success {
+          padding: 12px 5%;
+          color: #b9f2c9;
+          background: #123422;
+          font: 13px "Segoe UI", Arial, sans-serif;
+        }
+        @media(max-width: 600px) {
+          .deploy-toolbar {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+        }
+      `}</style>
+
+      <div className="deploy-toolbar">
+        <div className="deploy-brand">
+          AI UNIVERSE
+        </div>
+
+        <div className="deploy-actions">
+          {deployedUrl && (
+            <a
+              className="deploy-live-link"
+              href={deployedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              ↗ Open Live Website
+            </a>
+          )}
+
+          <button
+            type="button"
+            className="deploy-button"
+            onClick={handleDeploy}
+            disabled={deploying}
+          >
+            {deploying
+              ? "Deploying Website..."
+              : deployedUrl
+                ? "↻ Redeploy Website"
+                : "🚀 Deploy Now"}
+          </button>
+        </div>
+      </div>
+
+      {deploying && (
+        <div className="deploy-success">
+          Please wait. Your website is being uploaded to Netlify.
+          Do not close this page.
+        </div>
+      )}
+
+      {deployError && (
+        <div className="deploy-error">
+          Deployment error: {deployError}
+        </div>
+      )}
+
+      {deployedUrl && !deploying && !deployError && (
+        <div className="deploy-success">
+          Your website has been deployed. Live URL:{" "}
+          <a
+            href={deployedUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: "#b9f2c9" }}
+          >
+            {deployedUrl}
+          </a>
+        </div>
+      )}
+
+      {website.category === "Real Estate" && (
+        <RealEstatePreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+        />
+      )}
+
+      {website.category === "Education" && (
+        <EducationPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+          design={design}
+        />
+      )}
+
+      {website.category === "Healthcare" && (
+        <HospitalPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+          design={design}
+        />
+      )}
+
+      {website.category === "Business" && (
+        <BusinessPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+          design={design}
+        />
+      )}
+
+      {website.category === "Wholesale & Retail" && (
+        <WholesaleRetailPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+          design={design}
+        />
+      )}
+
+      {website.category === "Manufacturing" && (
+        <ManufacturingPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+          design={design}
+        />
+      )}
+
+      {website.category === "Restaurant" && (
+        <RestaurantPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+          design={design}
+        />
+      )}
+
+      {website.category === "Portfolio" && (
+        <PortfolioPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+          design={design}
+        />
+      )}
+
+      {![
+        "Real Estate",
+        "Education",
+        "Healthcare",
+        "Business",
+        "Wholesale & Retail",
+        "Manufacturing",
+        "Restaurant",
+        "Portfolio"
+      ].includes(website.category) && (
+        <GeneralPreview
+          website={website}
+          websiteId={websiteId}
+          details={details}
+        />
+      )}
+    </div>
   );
 }
 

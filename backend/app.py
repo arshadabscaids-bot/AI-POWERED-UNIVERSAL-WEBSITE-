@@ -10,6 +10,8 @@ import uuid
 import secrets
 
 from zip_export import export_real_estate_zip
+from netlify_deploy import create_netlify_site, deploy_netlify_zip
+from netlify_site_builder import create_netlify_zip
 
 
 # ---------------- PATH CONFIGURATION ----------------
@@ -409,6 +411,43 @@ def get_website(website_id):
     return jsonify({"error": "Website not found."}), 404
 
 
+
+# ---------------- PUBLIC WEBSITE DATA ----------------
+
+@app.route("/api/public/websites/<website_id>", methods=["GET"])
+def get_public_website(website_id):
+
+    websites = read_websites()
+
+    website = next(
+        (
+            item for item in websites
+            if item.get("id") == website_id
+        ),
+        None
+    )
+
+    if not website:
+        return jsonify({
+            "error": "Website not found."
+        }), 404
+
+    # Return only public website information.
+    public_website = {
+        "id": website.get("id"),
+        "category": website.get("category"),
+        "details": website.get("details", {}),
+        "design": website.get("design", {}),
+        "status": website.get("status"),
+        "created_at": website.get("created_at")
+    }
+
+    return jsonify({
+        "website": public_website
+    }), 200
+
+
+
 # ---------------- UPDATE WEBSITE ----------------
 
 @app.route("/api/websites/<website_id>", methods=["PUT"])
@@ -472,6 +511,122 @@ def delete_website(website_id):
     return jsonify({
         "message": "Website deleted successfully."
     }), 200
+
+
+
+# ---------------- DEPLOY WEBSITE TO NETLIFY ----------------
+
+@app.route(
+    "/api/websites/<website_id>/deploy",
+    methods=["POST"]
+)
+def deploy_website(website_id):
+
+    user, error = require_login()
+
+    if error:
+        return error
+
+    websites = read_websites()
+
+    website = next(
+        (
+            item for item in websites
+            if item.get("id") == website_id
+            and item.get("user_id") == user["id"]
+        ),
+        None
+    )
+
+    if not website:
+        return jsonify({
+            "error": "Website not found."
+        }), 404
+
+    zip_path = None
+
+    try:
+        # Reuse the existing Netlify site when redeploying.
+        netlify_data = website.get("netlify", {})
+
+        site_id = netlify_data.get("site_id")
+        site_name = netlify_data.get("site_name")
+
+        # Create a unique Netlify site for this website.
+        if not site_id:
+
+            site_name = f"ai-universe-{website_id[:12]}"
+
+            site_info = create_netlify_site(site_name)
+
+            site_id = site_info.get("id")
+
+            if not site_id:
+                raise RuntimeError(
+                    "Netlify did not return a site ID."
+                )
+
+            website["netlify"] = {
+                "site_id": site_id,
+                "site_name": site_name,
+                "url": (
+                    site_info.get("ssl_url")
+                    or site_info.get("url")
+                )
+            }
+
+            # Save the site ID immediately.
+            write_websites(websites)
+
+        # Create the deployment ZIP.
+        zip_path = create_netlify_zip(website_id)
+
+        # Upload the website to Netlify.
+        deployment = deploy_netlify_zip(
+            site_id,
+            zip_path
+        )
+
+        # Save deployment information.
+        site_url = (
+            website.get("netlify", {}).get("url")
+            or f"https://{site_name}.netlify.app"
+        )
+
+        website["netlify"] = {
+            **website.get("netlify", {}),
+            "site_id": site_id,
+            "site_name": site_name,
+            "url": site_url,
+            "deploy_id": deployment.get("id"),
+            "deployed_at": datetime.now().isoformat()
+        }
+
+        website["updated_at"] = datetime.now().isoformat()
+
+        write_websites(websites)
+
+        return jsonify({
+            "success": True,
+            "message": "Website deployed successfully.",
+            "deployment": {
+                "url": site_url,
+                "site_id": site_id,
+                "deploy_id": deployment.get("id")
+            }
+        }), 200
+
+    except Exception:
+        app.logger.exception("Netlify deployment failed")
+
+        return jsonify({
+            "success": False,
+            "error": "Website deployment failed. Please try again."
+        }), 500
+
+    finally:
+        if zip_path and os.path.exists(zip_path):
+            os.remove(zip_path)
 
 
 # ---------------- DOWNLOAD WEBSITE ZIP ----------------

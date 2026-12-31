@@ -10,7 +10,7 @@ import Categories from "./pages/categories.jsx";
 import WebsiteSetup from "./pages/Websitesetup.jsx";
 import Preview from "./pages/Preview.jsx";
 import Editor from "./pages/Editor.jsx";
-import MyWebsites from "./pages/Mywebsites.jsx";
+import MyWebsites from "./pages/MyWebsites.jsx";
 import Settings from "./pages/Settings.jsx";
 
 function App() {

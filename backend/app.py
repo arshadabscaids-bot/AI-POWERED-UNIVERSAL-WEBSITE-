@@ -10,7 +10,7 @@ import uuid
 import secrets
 
 from zip_export import export_real_estate_zip
-from netlify_deploy import create_netlify_site, deploy_netlify_zip
+from github_deploy import deploy_website_to_render
 from netlify_site_builder import create_netlify_zip
 
 
@@ -514,7 +514,8 @@ def delete_website(website_id):
 
 
 
-# ---------------- DEPLOY WEBSITE TO NETLIFY ----------------
+
+# ---------------- DEPLOY WEBSITE TO RENDER ----------------
 
 @app.route(
     "/api/websites/<website_id>/deploy",
@@ -546,87 +547,55 @@ def deploy_website(website_id):
     zip_path = None
 
     try:
-        # Reuse the existing Netlify site when redeploying.
-        netlify_data = website.get("netlify", {})
+        # Preserve existing Render deployment information.
+        render_data = website.get("render", {})
 
-        site_id = netlify_data.get("site_id")
-        site_name = netlify_data.get("site_name")
+        # Generate the standalone public website ZIP.
+        zip_path = create_netlify_zip(
+            website_id,
+            website
+        )
 
-        # Create a unique Netlify site for this website.
-        if not site_id:
-
-            site_name = f"ai-universe-{website_id[:12]}"
-
-            site_info = create_netlify_site(site_name)
-
-            site_id = site_info.get("id")
-
-            if not site_id:
-                raise RuntimeError(
-                    "Netlify did not return a site ID."
-                )
-
-            website["netlify"] = {
-                "site_id": site_id,
-                "site_name": site_name,
-                "url": (
-                    site_info.get("ssl_url")
-                    or site_info.get("url")
-                )
-            }
-
-            # Save the site ID immediately.
-            write_websites(websites)
-
-        # Create the deployment ZIP.
-        zip_path = create_netlify_zip(website_id)
-
-        # Upload the website to Netlify.
-        deployment = deploy_netlify_zip(
-            site_id,
-            zip_path
+        # Upload files to GitHub and deploy/update Render.
+        deployment = deploy_website_to_render(
+            website_id=website_id,
+            zip_path=zip_path,
+            existing_render=render_data
         )
 
         # Save deployment information.
-        site_url = (
-            website.get("netlify", {}).get("url")
-            or f"https://{site_name}.netlify.app"
-        )
-
-        website["netlify"] = {
-            **website.get("netlify", {}),
-            "site_id": site_id,
-            "site_name": site_name,
-            "url": site_url,
-            "deploy_id": deployment.get("id"),
-            "deployed_at": datetime.now().isoformat()
-        }
-
+        website["render"] = deployment
+        website["status"] = "deployed"
         website["updated_at"] = datetime.now().isoformat()
 
         write_websites(websites)
 
         return jsonify({
             "success": True,
-            "message": "Website deployed successfully.",
+            "message": "Website deployment started successfully.",
             "deployment": {
-                "url": site_url,
-                "site_id": site_id,
-                "deploy_id": deployment.get("id")
+                "url": deployment["url"],
+                "service_id": deployment["service_id"],
+                "repo_url": deployment["repo_url"],
+                "dashboard_url": deployment["dashboard_url"],
+                "commit_sha": deployment["commit_sha"]
             }
         }), 200
 
     except Exception:
-        app.logger.exception("Netlify deployment failed")
+        app.logger.exception(
+            "Render website deployment failed"
+        )
 
         return jsonify({
             "success": False,
-            "error": "Website deployment failed. Please try again."
+            "error": "Website deployment failed. Please check server logs."
         }), 500
 
     finally:
         if zip_path and os.path.exists(zip_path):
             os.remove(zip_path)
+
 
 
 # ---------------- DOWNLOAD WEBSITE ZIP ----------------

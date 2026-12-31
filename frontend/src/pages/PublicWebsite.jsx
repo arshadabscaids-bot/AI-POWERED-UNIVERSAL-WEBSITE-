@@ -12,7 +12,12 @@ import RestaurantPreview from "../RestaurantPreview";
 import PortfolioPreview from "../PortfolioPreview";
 
 function PublicWebsite() {
-  const { websiteId } = useParams();
+  const params = useParams();
+
+  const websiteId =
+    params.websiteId ||
+    window.__PUBLIC_WEBSITE_ID__ ||
+    "";
 
   const [website, setWebsite] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,22 +28,74 @@ function PublicWebsite() {
 
     async function loadWebsite() {
       try {
-        const response = await fetch(
-          `/api/public/websites/${websiteId}`
-        );
+        let websiteData = null;
 
-        const data = await response.json();
+        // STEP 1: Load website data embedded in this Netlify site.
+        try {
+          const staticResponse = await fetch(
+            "/website.json",
+            {
+              cache: "no-store"
+            }
+          );
 
-        if (!response.ok) {
-          throw new Error(data.message || "Website not found.");
+          if (staticResponse.ok) {
+            const staticData = await staticResponse.json();
+
+            websiteData =
+              staticData.website || staticData;
+          }
+        } catch (staticError) {
+          console.log(
+            "Static website data not available. Trying API."
+          );
+        }
+
+        // STEP 2: Fallback for local public preview.
+        if (!websiteData) {
+          if (
+            !websiteId ||
+            websiteId === "__WEBSITE_ID__"
+          ) {
+            throw new Error("Website ID is missing.");
+          }
+
+          const response = await fetch(
+            `/api/public/websites/${encodeURIComponent(
+              websiteId
+            )}`
+          );
+
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(
+              data.error ||
+              data.message ||
+              "Website not found."
+            );
+          }
+
+          websiteData = data.website || data;
+        }
+
+        if (!websiteData) {
+          throw new Error(
+            "Website information is unavailable."
+          );
         }
 
         if (active) {
-          setWebsite(data.website || data);
+          setWebsite(websiteData);
+          setError("");
         }
+
       } catch (err) {
         if (active) {
-          setError(err.message || "Unable to load website.");
+          setError(
+            err.message ||
+            "Unable to load your website."
+          );
         }
       } finally {
         if (active) {
@@ -55,21 +112,53 @@ function PublicWebsite() {
   }, [websiteId]);
 
   if (loading) {
-    return <div style={{ padding: 40, textAlign: "center" }}>
-      Loading website...
-    </div>;
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          fontFamily: "Arial, sans-serif",
+          background: "#ffffff",
+          color: "#222222"
+        }}
+      >
+        <div style={{ textAlign: "center" }}>
+          <h2>Loading Your Website</h2>
+          <p>Please wait...</p>
+        </div>
+      </div>
+    );
   }
 
   if (error || !website) {
-    return <div style={{ padding: 40, textAlign: "center" }}>
-      <h2>Website Unavailable</h2>
-      <p>{error || "This website could not be found."}</p>
-    </div>;
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          textAlign: "center",
+          padding: 30,
+          fontFamily: "Arial, sans-serif",
+          background: "#ffffff",
+          color: "#222222"
+        }}
+      >
+        <div>
+          <h2>Website Unavailable</h2>
+          <p>
+            {error ||
+              "This website could not be found."}
+          </p>
+        </div>
+      </div>
+    );
   }
 
   const props = {
     website,
-    websiteId,
+    websiteId: website.id || websiteId,
     details: website.details || {},
     design: website.design || {}
   };
@@ -100,9 +189,24 @@ function PublicWebsite() {
       return <PortfolioPreview {...props} />;
 
     default:
-      return <div style={{ padding: 40, textAlign: "center" }}>
-        <h2>Website Category Not Supported</h2>
-      </div>;
+      return (
+        <div
+          style={{
+            minHeight: "100vh",
+            display: "grid",
+            placeItems: "center",
+            padding: 30,
+            textAlign: "center"
+          }}
+        >
+          <div>
+            <h2>Website Category Not Supported</h2>
+            <p>
+              {website.category || "Unknown Category"}
+            </p>
+          </div>
+        </div>
+      );
   }
 }
 

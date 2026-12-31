@@ -13,7 +13,7 @@ import PortfolioPreview from "../PortfolioPreview";
 
 // ---------------- BACKEND API ----------------
 
-const API = "https://ai-universal-backend.onrender.com";
+const API = "";
 
 // ---------------- GENERAL PREVIEW ----------------
 

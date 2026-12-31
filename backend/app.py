@@ -45,9 +45,27 @@ app = Flask(__name__)
 
 CORS(
     app,
-    origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
+    resources={
+        r"/*": {
+            "origins": [
+                "https://ai-universal-website.onrender.com",
+                "https://ai-universe.onrender.com",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173"
+            ]
+        }
+    },
+    allow_headers=[
+        "Content-Type",
+        "Authorization"
+    ],
+    methods=[
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS"
     ],
     supports_credentials=True
 )
@@ -58,7 +76,6 @@ ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-
 
 # ---------------- JSON HELPERS ----------------
 

@@ -22,7 +22,7 @@ RENDER_OWNER_ID = os.environ.get(
     "tea-d8uf38e7r5hc73fdko00"
 )
 
-BACKEND_URL = "https://ai-universal-website.onrender.com"
+BACKEND_URL = "https://ai-universal-backend.onrender.com"
 
 
 # ---------------- TOKENS ----------------

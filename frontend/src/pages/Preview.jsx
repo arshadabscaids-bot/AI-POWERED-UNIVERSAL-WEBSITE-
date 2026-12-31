@@ -11,7 +11,11 @@ import ManufacturingPreview from "../ManufacturingPreview";
 import RestaurantPreview from "../RestaurantPreview";
 import PortfolioPreview from "../PortfolioPreview";
 
-const API = "";
+// ---------------- BACKEND API ----------------
+
+const API = "https://ai-universal-backend.onrender.com";
+
+// ---------------- GENERAL PREVIEW ----------------
 
 function GeneralPreview({ website, websiteId, details }) {
   const category = website.category || "Business";
@@ -257,6 +261,8 @@ function GeneralPreview({ website, websiteId, details }) {
   );
 }
 
+// ---------------- MAIN PREVIEW ----------------
+
 function Preview() {
   const { websiteId } = useParams();
   const navigate = useNavigate();
@@ -268,6 +274,8 @@ function Preview() {
   const [deploying, setDeploying] = useState(false);
   const [deployError, setDeployError] = useState("");
   const [deployedUrl, setDeployedUrl] = useState("");
+
+  // ---------------- LOAD WEBSITE ----------------
 
   useEffect(() => {
     let isMounted = true;
@@ -303,14 +311,18 @@ function Preview() {
             return;
           }
 
-          throw new Error(result.error || "Unable to load website.");
+          throw new Error(
+            result.error || "Unable to load website."
+          );
         }
 
         if (isMounted) {
-          setWebsite(result.website || result);
+          const websiteData = result.website || result;
 
-          if (result.netlify?.url) {
-            setDeployedUrl(result.netlify.url);
+          setWebsite(websiteData);
+
+          if (websiteData.render?.url) {
+            setDeployedUrl(websiteData.render.url);
           }
         }
       } catch (err) {
@@ -330,6 +342,8 @@ function Preview() {
       isMounted = false;
     };
   }, [websiteId, navigate]);
+
+  // ---------------- DEPLOY WEBSITE TO RENDER ----------------
 
   const handleDeploy = async () => {
     const token = localStorage.getItem("webforge_token");
@@ -364,14 +378,17 @@ function Preview() {
       const liveUrl = result.deployment?.url;
 
       if (!liveUrl) {
-        throw new Error("Deployment URL was not returned.");
+        throw new Error(
+          "Deployment URL was not returned."
+        );
       }
 
       setDeployedUrl(liveUrl);
+
       setWebsite((previous) => ({
         ...previous,
-        netlify: {
-          ...previous?.netlify,
+        render: {
+          ...previous?.render,
           url: liveUrl
         }
       }));
@@ -385,6 +402,8 @@ function Preview() {
     }
   };
 
+  // ---------------- LOADING ----------------
+
   if (loading) {
     return (
       <div style={{
@@ -397,6 +416,8 @@ function Preview() {
       </div>
     );
   }
+
+  // ---------------- ERROR ----------------
 
   if (error || !website) {
     return (
@@ -419,6 +440,8 @@ function Preview() {
 
   const details = website.details || {};
   const design = website.design || {};
+
+  // ---------------- RENDER ----------------
 
   return (
     <div>
@@ -533,7 +556,7 @@ function Preview() {
 
       {deploying && (
         <div className="deploy-success">
-          Please wait. Your website is being uploaded to Netlify.
+          Please wait. Your website is being uploaded to Render.
           Do not close this page.
         </div>
       )}
@@ -558,6 +581,8 @@ function Preview() {
         </div>
       )}
 
+      {/* REAL ESTATE */}
+
       {website.category === "Real Estate" && (
         <RealEstatePreview
           website={website}
@@ -565,6 +590,8 @@ function Preview() {
           details={details}
         />
       )}
+
+      {/* EDUCATION */}
 
       {website.category === "Education" && (
         <EducationPreview
@@ -575,6 +602,8 @@ function Preview() {
         />
       )}
 
+      {/* HEALTHCARE */}
+
       {website.category === "Healthcare" && (
         <HospitalPreview
           website={website}
@@ -583,6 +612,8 @@ function Preview() {
           design={design}
         />
       )}
+
+      {/* BUSINESS */}
 
       {website.category === "Business" && (
         <BusinessPreview
@@ -593,6 +624,8 @@ function Preview() {
         />
       )}
 
+      {/* WHOLESALE & RETAIL */}
+
       {website.category === "Wholesale & Retail" && (
         <WholesaleRetailPreview
           website={website}
@@ -601,6 +634,8 @@ function Preview() {
           design={design}
         />
       )}
+
+      {/* MANUFACTURING */}
 
       {website.category === "Manufacturing" && (
         <ManufacturingPreview
@@ -611,6 +646,8 @@ function Preview() {
         />
       )}
 
+      {/* RESTAURANT */}
+
       {website.category === "Restaurant" && (
         <RestaurantPreview
           website={website}
@@ -620,6 +657,8 @@ function Preview() {
         />
       )}
 
+      {/* PORTFOLIO */}
+
       {website.category === "Portfolio" && (
         <PortfolioPreview
           website={website}
@@ -628,6 +667,8 @@ function Preview() {
           design={design}
         />
       )}
+
+      {/* GENERAL CATEGORY */}
 
       {![
         "Real Estate",

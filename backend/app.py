@@ -10,6 +10,14 @@ import uuid
 import secrets
 
 from zip_export import export_real_estate_zip
+from education_zip_export import export_education_zip
+from healthcare_zip_export import export_healthcare_zip
+from business_zip_export import export_business_zip
+from wholesale_retail_zip_export import export_wholesale_retail_zip
+from restaurant_zip_export import export_restaurant_zip
+from manufacturing_zip_export import export_manufacturing_zip
+from universal_zip_builder import create_universal_zip
+
 from github_deploy import deploy_website_to_render
 from netlify_site_builder import create_netlify_zip
 
@@ -22,7 +30,6 @@ PROJECT_DIR = os.path.dirname(BASE_DIR)
 DATA_DIR = os.path.join(BASE_DIR, "data")
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
 
-# React production build folder
 FRONTEND_DIST = os.path.join(PROJECT_DIR, "frontend", "dist")
 
 WEBSITE_FILE = os.path.join(DATA_DIR, "websites.json")
@@ -55,17 +62,10 @@ CORS(
             ]
         }
     },
-    allow_headers=[
-        "Content-Type",
-        "Authorization"
-    ],
+    allow_headers=["Content-Type", "Authorization"],
     methods=[
-        "GET",
-        "POST",
-        "PUT",
-        "PATCH",
-        "DELETE",
-        "OPTIONS"
+        "GET", "POST", "PUT", "PATCH",
+        "DELETE", "OPTIONS"
     ],
     supports_credentials=True
 )
@@ -76,6 +76,7 @@ ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
 
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
 
 # ---------------- JSON HELPERS ----------------
 
@@ -428,12 +429,10 @@ def get_website(website_id):
     return jsonify({"error": "Website not found."}), 404
 
 
-
 # ---------------- PUBLIC WEBSITE DATA ----------------
 
 @app.route("/api/public/websites/<website_id>", methods=["GET"])
 def get_public_website(website_id):
-
     websites = read_websites()
 
     website = next(
@@ -449,7 +448,6 @@ def get_public_website(website_id):
             "error": "Website not found."
         }), 404
 
-    # Return only public website information.
     public_website = {
         "id": website.get("id"),
         "category": website.get("category"),
@@ -462,7 +460,6 @@ def get_public_website(website_id):
     return jsonify({
         "website": public_website
     }), 200
-
 
 
 # ---------------- UPDATE WEBSITE ----------------
@@ -532,89 +529,6 @@ def delete_website(website_id):
 
 
 
-# ---------------- DEPLOY WEBSITE TO RENDER ----------------
-
-@app.route(
-    "/api/websites/<website_id>/deploy",
-    methods=["POST"]
-)
-def deploy_website(website_id):
-
-    user, error = require_login()
-
-    if error:
-        return error
-
-    websites = read_websites()
-
-    website = next(
-        (
-            item for item in websites
-            if item.get("id") == website_id
-            and item.get("user_id") == user["id"]
-        ),
-        None
-    )
-
-    if not website:
-        return jsonify({
-            "error": "Website not found."
-        }), 404
-
-    zip_path = None
-
-    try:
-        # Preserve existing Render deployment information.
-        render_data = website.get("render", {})
-
-        # Generate the standalone public website ZIP.
-        zip_path = create_netlify_zip(
-            website_id,
-            website
-        )
-
-        # Upload files to GitHub and deploy/update Render.
-        deployment = deploy_website_to_render(
-            website_id=website_id,
-            zip_path=zip_path,
-            existing_render=render_data
-        )
-
-        # Save deployment information.
-        website["render"] = deployment
-        website["status"] = "deployed"
-        website["updated_at"] = datetime.now().isoformat()
-
-        write_websites(websites)
-
-        return jsonify({
-            "success": True,
-            "message": "Website deployment started successfully.",
-            "deployment": {
-                "url": deployment["url"],
-                "service_id": deployment["service_id"],
-                "repo_url": deployment["repo_url"],
-                "dashboard_url": deployment["dashboard_url"],
-                "commit_sha": deployment["commit_sha"]
-            }
-        }), 200
-
-    except Exception:
-        app.logger.exception(
-            "Render website deployment failed"
-        )
-
-        return jsonify({
-            "success": False,
-            "error": "Website deployment failed. Please check server logs."
-        }), 500
-
-    finally:
-        if zip_path and os.path.exists(zip_path):
-            os.remove(zip_path)
-
-
-
 # ---------------- DOWNLOAD WEBSITE ZIP ----------------
 
 @app.route("/api/websites/<website_id>/download", methods=["GET"])
@@ -640,20 +554,86 @@ def download_website_zip(website_id):
             "error": "Website not found."
         }), 404
 
-    if website.get("category") != "Real Estate":
-        return jsonify({
-            "error": "ZIP export is currently available for Real Estate websites only."
-        }), 400
-
     try:
-        zip_buffer = export_real_estate_zip(website)
+        details = website.get("details") or {}
 
-        company_name = (
-            website.get("details", {}).get("organizationName")
-            or "Real-Estate"
+        category = str(
+            website.get("category")
+            or details.get("category")
+            or ""
+        ).strip().lower()
+
+        print(
+            "ACTUAL WEBSITE CATEGORY:",
+            repr(category),
+            flush=True
         )
 
-        filename = secure_filename(company_name) or "Real-Estate"
+        # REAL ESTATE
+        if "real estate" in category:
+            zip_buffer = export_real_estate_zip(website)
+
+        # EDUCATION
+        elif "education" in category:
+            zip_buffer = export_education_zip(website)
+
+        # HEALTHCARE
+        elif any(word in category for word in [
+            "health",
+            "hospital",
+            "medical"
+        ]):
+            zip_buffer = export_healthcare_zip(website)
+
+        # BUSINESS
+        elif "business" in category:
+            zip_buffer = export_business_zip(website)
+
+        # WHOLESALE AND RETAIL
+        elif any(word in category for word in [
+            "wholesale",
+            "retail"
+        ]):
+            zip_buffer = export_wholesale_retail_zip(website)
+
+        # RESTAURANT
+        elif any(word in category for word in [
+            "restaurant",
+            "food"
+        ]):
+            zip_buffer = export_restaurant_zip(website)
+
+        # MANUFACTURING
+        elif any(word in category for word in [
+            "manufacturing",
+            "manufacturer",
+            "factory"
+        ]):
+            zip_buffer = export_manufacturing_zip(website)
+
+        # OTHER CATEGORIES
+        else:
+            print(
+                "USING UNIVERSAL ZIP EXPORTER",
+                flush=True
+            )
+            zip_buffer = create_universal_zip(website)
+
+        company_name = (
+            details.get("organizationName")
+            or details.get("companyName")
+            or details.get("businessName")
+            or details.get("storeName")
+            or details.get("restaurantName")
+            or details.get("manufacturerName")
+            or details.get("factoryName")
+            or "AI-UNIVERSE"
+        )
+
+        filename = secure_filename(str(company_name))
+        filename = filename or "AI-UNIVERSE"
+
+        zip_buffer.seek(0)
 
         return send_file(
             zip_buffer,
@@ -663,10 +643,12 @@ def download_website_zip(website_id):
         )
 
     except Exception:
-        app.logger.exception("Website ZIP export failed")
+        app.logger.exception(
+            "Website ZIP export failed"
+        )
 
         return jsonify({
-            "error": "Unable to generate website ZIP."
+            "error": "Unable to generate website ZIP. Please check server logs."
         }), 500
 
 
@@ -1167,19 +1149,16 @@ def file_too_large(error):
 @app.route("/", defaults={"path": ""})
 @app.route("/<path:path>")
 def serve_react_app(path):
-    # Do not send React HTML for unknown API endpoints
     if path == "api" or path.startswith("api/"):
         return jsonify({
             "error": "API endpoint not found."
         }), 404
 
-    # Check whether the requested frontend file exists
     requested_file = os.path.join(FRONTEND_DIST, path)
 
     if path and os.path.isfile(requested_file):
         return send_from_directory(FRONTEND_DIST, path)
 
-    # React SPA fallback
     index_file = os.path.join(FRONTEND_DIST, "index.html")
 
     if os.path.isfile(index_file):

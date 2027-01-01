@@ -28,3 +28,6 @@ backend/data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Generated ZIP files
+backend/EXPORT.zip

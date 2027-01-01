@@ -11,14 +11,12 @@ import ManufacturingPreview from "../ManufacturingPreview";
 import RestaurantPreview from "../RestaurantPreview";
 import PortfolioPreview from "../PortfolioPreview";
 
-// ---------------- BACKEND API ----------------
-
 const API = "";
 
 // ---------------- GENERAL PREVIEW ----------------
 
-function GeneralPreview({ website, websiteId, details }) {
-  const category = website.category || "Business";
+function GeneralPreview({ website, details }) {
+  const category = website.category || "Other";
   const name = details.organizationName || "Your Organization";
 
   const splitItems = (value) =>
@@ -271,9 +269,9 @@ function Preview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [deploying, setDeploying] = useState(false);
-  const [deployError, setDeployError] = useState("");
-  const [deployedUrl, setDeployedUrl] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [downloadMessage, setDownloadMessage] = useState("");
+  const [downloadError, setDownloadError] = useState(false);
 
   // ---------------- LOAD WEBSITE ----------------
 
@@ -317,13 +315,7 @@ function Preview() {
         }
 
         if (isMounted) {
-          const websiteData = result.website || result;
-
-          setWebsite(websiteData);
-
-          if (websiteData.render?.url) {
-            setDeployedUrl(websiteData.render.url);
-          }
+          setWebsite(result.website || result);
         }
       } catch (err) {
         if (isMounted) {
@@ -343,9 +335,9 @@ function Preview() {
     };
   }, [websiteId, navigate]);
 
-  // ---------------- DEPLOY WEBSITE TO RENDER ----------------
+  // ---------------- DOWNLOAD WEBSITE ZIP ----------------
 
-  const handleDeploy = async () => {
+  const handleDownload = async () => {
     const token = localStorage.getItem("webforge_token");
 
     if (!token) {
@@ -354,51 +346,71 @@ function Preview() {
     }
 
     try {
-      setDeploying(true);
-      setDeployError("");
+      setDownloading(true);
+      setDownloadMessage("");
+      setDownloadError(false);
 
       const response = await fetch(
-        `${API}/api/websites/${websiteId}/deploy`,
+        `${API}/api/websites/${websiteId}/download`,
         {
-          method: "POST",
+          method: "GET",
           headers: {
             Authorization: `Bearer ${token}`
           }
         }
       );
 
-      const result = await response.json();
-
       if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
         throw new Error(
-          result.error || "Website deployment failed."
+          result.error || "Unable to download website ZIP."
         );
       }
 
-      const liveUrl = result.deployment?.url;
+      const blob = await response.blob();
 
-      if (!liveUrl) {
-        throw new Error(
-          "Deployment URL was not returned."
-        );
+      if (!blob.size) {
+        throw new Error("Downloaded ZIP file is empty.");
       }
 
-      setDeployedUrl(liveUrl);
+      const contentDisposition = response.headers.get(
+        "Content-Disposition"
+      );
 
-      setWebsite((previous) => ({
-        ...previous,
-        render: {
-          ...previous?.render,
-          url: liveUrl
+      let filename = "AI-UNIVERSE-Website.zip";
+
+      if (contentDisposition) {
+        const match = contentDisposition.match(
+          /filename="?([^"]+)"?/i
+        );
+
+        if (match && match[1]) {
+          filename = match[1];
         }
-      }));
+      }
 
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = filename;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      window.URL.revokeObjectURL(url);
+
+      setDownloadMessage(
+        "Website ZIP downloaded successfully!"
+      );
     } catch (err) {
-      setDeployError(
-        err.message || "Unable to deploy website."
+      setDownloadError(true);
+      setDownloadMessage(
+        err.message || "Website ZIP download failed."
       );
     } finally {
-      setDeploying(false);
+      setDownloading(false);
     }
   };
 
@@ -446,7 +458,7 @@ function Preview() {
   return (
     <div>
       <style>{`
-        .deploy-toolbar {
+        .zip-toolbar {
           position: relative;
           z-index: 9999;
           display: flex;
@@ -460,19 +472,19 @@ function Preview() {
           border-bottom: 1px solid #b99451;
           font-family: "Segoe UI", Arial, sans-serif;
         }
-        .deploy-brand {
+        .zip-brand {
           font-size: 18px;
           font-weight: 800;
           color: #e4c27e;
           letter-spacing: 1px;
         }
-        .deploy-actions {
+        .zip-actions {
           display: flex;
           align-items: center;
           gap: 12px;
           flex-wrap: wrap;
         }
-        .deploy-button {
+        .zip-button {
           border: 1px solid #d7b36c;
           border-radius: 8px;
           padding: 12px 24px;
@@ -483,101 +495,61 @@ function Preview() {
           cursor: pointer;
           transition: .2s ease;
         }
-        .deploy-button:hover {
+        .zip-button:hover {
           transform: translateY(-2px);
           box-shadow: 0 5px 20px #d7b36c44;
         }
-        .deploy-button:disabled {
+        .zip-button:disabled {
           opacity: .6;
           cursor: not-allowed;
           transform: none;
         }
-        .deploy-live-link {
-          display: inline-block;
-          padding: 11px 17px;
-          border: 1px solid #68bd89;
-          border-radius: 8px;
-          color: #9be0b2;
-          text-decoration: none;
-          font-size: 13px;
-          font-weight: 700;
-        }
-        .deploy-error {
+        .zip-message {
           padding: 12px 5%;
-          color: #ffb5b5;
-          background: #451919;
           font: 13px "Segoe UI", Arial, sans-serif;
         }
-        .deploy-success {
-          padding: 12px 5%;
+        .zip-success {
           color: #b9f2c9;
           background: #123422;
-          font: 13px "Segoe UI", Arial, sans-serif;
+        }
+        .zip-error {
+          color: #ffb5b5;
+          background: #451919;
         }
         @media(max-width: 600px) {
-          .deploy-toolbar {
+          .zip-toolbar {
             align-items: flex-start;
             flex-direction: column;
           }
         }
       `}</style>
 
-      <div className="deploy-toolbar">
-        <div className="deploy-brand">
+      <div className="zip-toolbar">
+        <div className="zip-brand">
           AI UNIVERSE
         </div>
 
-        <div className="deploy-actions">
-          {deployedUrl && (
-            <a
-              className="deploy-live-link"
-              href={deployedUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              ↗ Open Live Website
-            </a>
-          )}
-
+        <div className="zip-actions">
           <button
             type="button"
-            className="deploy-button"
-            onClick={handleDeploy}
-            disabled={deploying}
+            className="zip-button"
+            onClick={handleDownload}
+            disabled={downloading}
           >
-            {deploying
-              ? "Deploying Website..."
-              : deployedUrl
-                ? "↻ Redeploy Website"
-                : "🚀 Deploy Now"}
+            {downloading
+              ? "Preparing ZIP..."
+              : "⬇ Download Website ZIP"}
           </button>
         </div>
       </div>
 
-      {deploying && (
-        <div className="deploy-success">
-          Please wait. Your website is being uploaded to Render.
-          Do not close this page.
-        </div>
-      )}
-
-      {deployError && (
-        <div className="deploy-error">
-          Deployment error: {deployError}
-        </div>
-      )}
-
-      {deployedUrl && !deploying && !deployError && (
-        <div className="deploy-success">
-          Your website has been deployed. Live URL:{" "}
-          <a
-            href={deployedUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ color: "#b9f2c9" }}
-          >
-            {deployedUrl}
-          </a>
+      {downloadMessage && (
+        <div
+          className={`zip-message ${
+            downloadError ? "zip-error" : "zip-success"
+          }`}
+        >
+          {downloadMessage}
         </div>
       )}
 
@@ -668,7 +640,7 @@ function Preview() {
         />
       )}
 
-      {/* GENERAL CATEGORY */}
+      {/* GENERAL / OTHER CATEGORY */}
 
       {![
         "Real Estate",
@@ -682,7 +654,6 @@ function Preview() {
       ].includes(website.category) && (
         <GeneralPreview
           website={website}
-          websiteId={websiteId}
           details={details}
         />
       )}
